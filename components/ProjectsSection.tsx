@@ -38,21 +38,29 @@ export default function ProjectsSection({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/github")
-      .then((res) => (res.ok ? res.json() : null))
+    const username = encodeURIComponent(PROFILE.githubUsername);
+    const headers = { Accept: "application/vnd.github+json" };
+
+    Promise.all([
+      fetch(`https://api.github.com/users/${username}`, { headers }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch(
+        `https://api.github.com/users/${username}/repos?sort=pushed&per_page=30`,
+        { headers }
+      ).then((r) => (r.ok ? r.json() : null)),
+    ])
       .then(
-        (
-          data: {
-            publicRepos?: number;
-            repos?: GitHubRepoSummary[];
-          } | null
-        ) => {
-          if (!active || !data) return;
-          if (typeof data.publicRepos === "number") {
-            setPublicRepoCount(data.publicRepos);
+        ([userData, reposData]: [
+          { public_repos?: number } | null,
+          GitHubRepoSummary[] | null,
+        ]) => {
+          if (!active) return;
+          if (userData && typeof userData.public_repos === "number") {
+            setPublicRepoCount(userData.public_repos);
           }
-          if (Array.isArray(data.repos) && data.repos.length > 0) {
-            setProjects((prev) => mergeGitHubMetadata(prev, data.repos!));
+          if (Array.isArray(reposData) && reposData.length > 0) {
+            setProjects((prev) => mergeGitHubMetadata(prev, reposData));
           }
         }
       )

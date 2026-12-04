@@ -1,27 +1,32 @@
-name: Check Format
+name: CI Verification
+
 on:
-  push:
   pull_request:
-      branches:
-        - master
+    branches:
+      - main
+      - master
+
 jobs:
-  check-format:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout 🛎️
-        uses: actions/checkout@v2
-        with:
-          persist-credentials: false
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v3.8.1
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 18.x
-      
-      - name: Install 🔧 # Install dependencies
-        run: |
-          npm install
-      
-      - name: Check Format
-        run: |
-          npm run check-format
+          node-version: 22
+          cache: npm
 
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Type check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify static build
+        run: npm run build

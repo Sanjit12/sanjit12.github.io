@@ -154,3 +154,21 @@ export function formatShortDate(isoDate?: string): string {
     timeZone: "UTC",
   }).format(parsed);
 }
+
+export function buildMailtoHref(
+  recipientEmail: string,
+  input: ContactSubmissionInput
+): string {
+  const subject = input.subject || `Portfolio Inquiry from ${input.name}`;
+  const bodyLines = [
+    `Name: ${input.name}`,
+    `Email: ${input.email}`,
+    "",
+    input.message,
+  ];
+  const params = new URLSearchParams({
+    subject,
+    body: bodyLines.join("\n"),
+  });
+  return `mailto:${recipientEmail}?${params.toString().replace(/\+/g, "%20")}`;
+}

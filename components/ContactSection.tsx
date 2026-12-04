@@ -13,9 +13,12 @@ import {
 } from "lucide-react";
 import { PROFILE } from "@/lib/portfolio-data";
 import {
+  buildMailtoHref,
   validateContactInput,
   type ContactSubmissionInput,
 } from "@/lib/portfolio-utils";
+
+const CONTACT_ENDPOINT = process.env.NEXT_PUBLIC_CONTACT_ENDPOINT || "";
 
 export default function ContactSection() {
   const [formState, setFormState] = useState<ContactSubmissionInput>({
@@ -27,12 +30,14 @@ export default function ContactSection() {
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<keyof ContactSubmissionInput, string>>
   >({});
-  const [status, setStatus] = useState<"idle" | "submitting" | "sent" | "error">(
-    "idle"
-  );
+  const [status, setStatus] = useState<
+    "idle" | "submitting" | "sent" | "prepared" | "error"
+  >("idle");
   const [serverError, setServerError] = useState("");
-  const [referenceId, setReferenceId] = useState("");
+  const [preparedMailto, setPreparedMailto] = useState("");
+  const [preparedText, setPreparedText] = useState("");
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
 
   const handleCopyEmail = async () => {
     try {
@@ -41,6 +46,16 @@ export default function ContactSection() {
       setTimeout(() => setCopiedEmail(false), 2200);
     } catch {
       setCopiedEmail(false);
+    }
+  };
+
+  const handleCopyPreparedMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(preparedText);
+      setCopiedMessage(true);
+      setTimeout(() => setCopiedMessage(false), 2200);
+    } catch {
+      setCopiedMessage(false);
     }
   };
 
@@ -56,34 +71,47 @@ export default function ContactSection() {
     }
 
     setFieldErrors({});
+    const mailtoHref = buildMailtoHref(PROFILE.email, validation.sanitized);
+    const formattedSummary = [
+      `To: ${PROFILE.email}`,
+      `Subject: ${
+        validation.sanitized.subject ||
+        `Portfolio Inquiry from ${validation.sanitized.name}`
+      }`,
+      `From: ${validation.sanitized.name} <${validation.sanitized.email}>`,
+      "",
+      validation.sanitized.message,
+    ].join("\n");
+
+    setPreparedMailto(mailtoHref);
+    setPreparedText(formattedSummary);
+
+    if (!CONTACT_ENDPOINT) {
+      setStatus("prepared");
+      setFormState({ name: "", email: "", subject: "", message: "" });
+      return;
+    }
+
     setStatus("submitting");
 
     try {
-      const response = await fetch("/api/contact", {
+      const response = await fetch(CONTACT_ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(validation.sanitized),
       });
 
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        referenceId?: string;
-        error?: string;
-        errors?: Partial<Record<keyof ContactSubmissionInput, string>>;
-      };
-
       if (!response.ok) {
-        if (payload.errors) {
-          setFieldErrors(payload.errors);
-        }
         setServerError(
-          payload.error || "Unable to send your message right now."
+          "Unable to deliver through the form endpoint right now. You can send via email directly below."
         );
         setStatus("error");
         return;
       }
 
-      setReferenceId(payload.referenceId ?? "");
       setStatus("sent");
       setFormState({ name: "", email: "", subject: "", message: "" });
     } catch {
@@ -217,11 +245,10 @@ export default function ContactSection() {
                   className="mt-6 rounded-xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-6"
                 >
                   <p className="font-display text-base font-bold text-emerald-900 dark:text-emerald-200">
-                    Inquiry received
+                    Message sent
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-emerald-800 dark:text-emerald-300">
-                    Thank you for reaching out. Your note has been logged
-                    {referenceId ? ` (Reference: ${referenceId})` : ""}. For
+                    Thank you for reaching out. Your note has been delivered. For
                     time-sensitive discussions, you can also email{" "}
                     <a
                       href={`mailto:${PROFILE.email}`}
@@ -238,6 +265,60 @@ export default function ContactSection() {
                   >
                     Send Another Message
                   </button>
+                </div>
+              ) : status === "prepared" ? (
+                <div
+                  role="status"
+                  className="mt-6 rounded-xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-6"
+                >
+                  <p className="font-display text-base font-bold text-emerald-900 dark:text-emerald-200">
+                    Message ready to send
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-emerald-800 dark:text-emerald-300">
+                    Your inquiry is validated and pre-filled for{" "}
+                    <span className="font-mono font-medium">{PROFILE.email}</span>.
+                    Open it directly in your email app or copy the formatted
+                    message below.
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <a
+                      href={preparedMailto}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open in Email Client</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyPreparedMessage}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-[#11141D] px-4 py-2 text-xs font-medium text-emerald-900 dark:text-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
+                    >
+                      {copiedMessage ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Copy Message</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatus("idle");
+                        setCopiedMessage(false);
+                      }}
+                      className="inline-flex min-h-[40px] items-center justify-center px-3 py-2 text-xs font-medium text-emerald-900 dark:text-emerald-200 hover:underline underline-offset-4 cursor-pointer"
+                    >
+                      Write Another
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form
@@ -373,12 +454,21 @@ export default function ContactSection() {
                   </div>
 
                   {serverError && (
-                    <p
+                    <div
                       role="alert"
                       className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300"
                     >
-                      {serverError}
-                    </p>
+                      <p>{serverError}</p>
+                      {preparedMailto && (
+                        <a
+                          href={preparedMailto}
+                          className="mt-2 inline-flex items-center gap-1.5 underline font-semibold"
+                        >
+                          <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Open pre-filled email instead</span>
+                        </a>
+                      )}
+                    </div>
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-1">

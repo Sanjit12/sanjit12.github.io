@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { INITIAL_PROJECTS } from "./portfolio-data";
 import {
+  buildMailtoHref,
   filterProjects,
   formatShortDate,
   getCategoryCounts,
@@ -108,4 +109,16 @@ test("validateContactInput rejects missing or malformed fields and accepts valid
 test("formatShortDate formats ISO dates deterministically", () => {
   assert.equal(formatShortDate("2026-11-30"), "Nov 2026");
   assert.equal(formatShortDate(""), "");
+});
+
+test("buildMailtoHref encodes subject and body for static email handoff", () => {
+  const href = buildMailtoHref("sanjit.majumdar.201312@gmail.com", {
+    name: "Jordan Lee",
+    email: "jordan@example.com",
+    subject: "Architecture Inquiry",
+    message: "Hello Sanjit, let's connect.",
+  });
+  assert.ok(href.startsWith("mailto:sanjit.majumdar.201312@gmail.com?"));
+  assert.ok(href.includes("subject=Architecture%20Inquiry"));
+  assert.ok(href.includes("Jordan%20Lee"));
 });
